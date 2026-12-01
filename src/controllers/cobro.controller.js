@@ -237,6 +237,71 @@ export const actualizarEstadoMedioPago = async (req, res) => {
   }
 };
 
+// Busca el cheque (Cheque o E-Cheq) en la posición indicada del cobro.
+const buscarCheque = async (cobroId, medioIndex) => {
+  if (!mongoose.isValidObjectId(cobroId)) return { error: [404, "Cobro no encontrado"] };
+  const cobro = await Cobro.findById(cobroId);
+  if (!cobro) return { error: [404, "Cobro no encontrado"] };
+  const i = Number(medioIndex);
+  const medio = cobro.mediosPago?.[i];
+  if (!Number.isInteger(i) || !medio || !["Cheque", "E-Cheq"].includes(medio.medioPago))
+    return { error: [404, "Cheque no encontrado"] };
+  return { cobro, i };
+};
+
+// Si el cheque baja de monto o se borra, el cliente recibió menos: no puede
+// quedar consumido un saldo a favor que ya no existe.
+const validarCambioMonto = (cobro) =>
+  cobro.origen === "proveedor"
+    ? null
+    : validarSaldoRestante(cobro.cliente, cobro._id, cobro.toObject());
+
+export const editarCheque = async (req, res) => {
+  try {
+    const { cobro, i, error } = await buscarCheque(req.params.cobroId, req.params.medioIndex);
+    if (error) return res.status(error[0]).json({ msg: error[1] });
+    const { numeroCheque, fechaCobro, monto, medioPago } = req.body;
+    const montoNum = Number(monto);
+    if (!(montoNum > 0)) return res.status(400).json({ msg: "El monto debe ser mayor a 0" });
+    if (medioPago && !["Cheque", "E-Cheq"].includes(medioPago))
+      return res.status(400).json({ msg: "Tipo de cheque inválido" });
+
+    const medio = cobro.mediosPago[i];
+    const bajaMonto = montoNum < (medio.monto || 0) - 0.001;
+    medio.numeroCheque = String(numeroCheque ?? "").trim();
+    medio.fechaCobro = String(fechaCobro ?? "").trim();
+    medio.monto = montoNum;
+    if (medioPago) medio.medioPago = medioPago;
+
+    if (bajaMonto) {
+      const errorMonto = await validarCambioMonto(cobro);
+      if (errorMonto) return res.status(400).json({ msg: errorMonto });
+    }
+    await Cobro.updateOne({ _id: cobro._id }, { $set: { mediosPago: cobro.toObject().mediosPago } });
+    res.status(200).json({ msg: "Cheque actualizado", cobro });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ msg: "Error al editar el cheque" });
+  }
+};
+
+export const borrarCheque = async (req, res) => {
+  try {
+    const { cobro, i, error } = await buscarCheque(req.params.cobroId, req.params.medioIndex);
+    if (error) return res.status(error[0]).json({ msg: error[1] });
+    if (cobro.mediosPago.length === 1)
+      return res.status(400).json({ msg: "Es la única forma de pago del cobro. Para sacarlo, borrá el cobro completo." });
+    cobro.mediosPago.splice(i, 1);
+    const errorMonto = await validarCambioMonto(cobro);
+    if (errorMonto) return res.status(400).json({ msg: errorMonto });
+    await Cobro.updateOne({ _id: cobro._id }, { $set: { mediosPago: cobro.toObject().mediosPago } });
+    res.status(200).json({ msg: "Cheque borrado", cobro });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ msg: "Error al borrar el cheque" });
+  }
+};
+
 export const eliminarCobro = async (req, res) => {
   try {
     const existente = await Cobro.findById(req.params.id, "cliente").lean();

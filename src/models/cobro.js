@@ -13,7 +13,7 @@ const medioPagoSchema = new mongoose.Schema(
     fechaCobro: { type: String, default: "" },
     estado: {
       type: String,
-      enum: ["En cartera", "Utilizado", "Depositado", "Pago proveedores", "Depósito en banco", "Cambio", "Otros"],
+      enum: ["En cartera", "Utilizado", "Depositado", "Pago proveedores", "Depósito en banco", "Cambio", "Ahorro", "Retiro", "Otros"],
       default: "En cartera",
     },
     proveedor: { type: String, default: "" },
