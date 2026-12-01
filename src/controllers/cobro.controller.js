@@ -276,9 +276,26 @@ export const borrarCheque = async (req, res) => {
     if (cobro.mediosPago.length === 1)
       return res.status(400).json({ msg: "Es la única forma de pago del cobro. Para sacarlo, borrá el cobro completo." });
     cobro.mediosPago.splice(i, 1);
+
+    // Si el cheque pagaba facturas, el cobro ya no alcanza para todo lo que
+    // imputaba: se baja la imputación (de la última factura hacia atrás) y
+    // esas facturas vuelven a quedar con saldo pendiente.
+    const plano = cobro.toObject();
+    const facturasAntes = (plano.pagos || []).map((p) => p.factura);
+    let faltante = imputadoCobro(plano) - recibidoCobro(plano) - usadoSaldoAFavor(plano);
+    const pagos = [...(plano.pagos || [])];
+    for (let k = pagos.length - 1; k >= 0 && faltante > 0.01; k--) {
+      const baja = Math.min(pagos[k].montoCobrado, faltante);
+      pagos[k] = { ...pagos[k], montoCobrado: Math.round((pagos[k].montoCobrado - baja) * 100) / 100 };
+      faltante -= baja;
+    }
+    cobro.pagos = pagos.filter((p) => p.montoCobrado > 0.01);
+
     const errorMonto = await validarCambioMonto(cobro);
     if (errorMonto) return res.status(400).json({ msg: errorMonto });
-    await Cobro.updateOne({ _id: cobro._id }, { $set: { mediosPago: cobro.toObject().mediosPago } });
+    const final = cobro.toObject();
+    await Cobro.updateOne({ _id: cobro._id }, { $set: { mediosPago: final.mediosPago, pagos: final.pagos } });
+    await recalcularEstadoFacturas(facturasAntes);
     res.status(200).json({ msg: "Cheque borrado", cobro });
   } catch (error) {
     console.error(error);
