@@ -18,9 +18,15 @@ const itemReparacionSchema = new mongoose.Schema(
   {
     id: { type: String },
     fecha: { type: String },
-    reparacion: { type: String, default: "" },
+    // Lo que antes era "reparacion" ahora es "problema" (migrado en app.js).
+    problema: { type: String, default: "" },
+    trabajoARealizar: { type: String, default: "" },
+    trabajoRealizado: { type: String, default: "" },
     descripcion: { type: String, default: "" },
     parte: { type: String, default: "" },
+    // Prioridad, observaciones, máquina parada, repuestos y detalle ya no se
+    // muestran en la tabla de la máquina, pero se conservan (los usan
+    // Pendientes de mantenimiento y las tarjetas por responsable).
     prioridad: { type: String, default: "Normal" },
     estado: { type: String, default: "Pendiente" },
     maquinaParada: { type: Boolean, default: false },

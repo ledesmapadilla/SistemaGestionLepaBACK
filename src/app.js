@@ -9,6 +9,7 @@ import router from "./routes/index.routes.js";
 import RegistroBateria from "./models/registroBateria.js";
 import RegistroCubierta from "./models/registroCubierta.js";
 import Usuario from "./models/usuario.js";
+import ReparacionMaquina from "./models/reparacionMaquina.js";
 import { asegurarIndicesCubierta } from "./controllers/cubierta.controller.js";
 
 // Cuando la DB conecte, sincronizar índices para eliminar índices obsoletos
@@ -41,6 +42,36 @@ mongoose.connection.once("open", async () => {
     console.info(`[APP] Migración usuarios OK — contrasenaVisible eliminada de ${ru.modifiedCount} usuario(s)`);
   } catch (e) {
     console.warn("[APP] migración usuarios warning:", e.message);
+  }
+
+  // Reparaciones: el campo "reparacion" de cada ítem pasa a "problema". Copia
+  // solo donde falte "problema", así que se puede correr cualquier cantidad de veces.
+  try {
+    const rr = await ReparacionMaquina.collection.updateMany(
+      { reparaciones: { $elemMatch: { reparacion: { $exists: true }, problema: { $exists: false } } } },
+      [
+        {
+          $set: {
+            reparaciones: {
+              $map: {
+                input: "$reparaciones",
+                as: "r",
+                in: {
+                  $cond: [
+                    { $eq: [{ $type: "$$r.problema" }, "missing"] },
+                    { $mergeObjects: ["$$r", { problema: { $ifNull: ["$$r.reparacion", ""] } }] },
+                    "$$r",
+                  ],
+                },
+              },
+            },
+          },
+        },
+      ]
+    );
+    console.info(`[APP] Migración reparaciones OK — reparacion→problema en ${rr.modifiedCount} máquina(s)`);
+  } catch (e) {
+    console.warn("[APP] migración reparaciones warning:", e.message);
   }
 });
 
