@@ -2,6 +2,9 @@ import FacturaProveedor from "../models/facturaProveedor.js";
 import PagoProveedor from "../models/pagoProveedor.js";
 import Cobro from "../models/cobro.js";
 import { regexTexto } from "../helpers/textoFlexible.js";
+import ChequePropio from "../models/chequePropio.js";
+
+const MEDIOS_CHEQUE = new Set(["Cheque propio", "E-Cheq propio", "Cheque tercero", "E-Cheq tercero"]);
 
 const totalFactura = (f) =>
   f.tipoFactura === "Factura X" || f.tipoFactura === "Factura B" ? f.total : f.total * 1.21;
@@ -132,9 +135,57 @@ export const obtenerCuentaCorrienteProveedor = async (req, res) => {
       };
     });
 
+    // Detalle de los cheques/e-cheqs usados en los pagos (2 consultas en total,
+    // no una por cheque). Propios: colección ChequePropio. De terceros: el
+    // cobro del cliente que lo entregó.
+    const mediosCheque = pagos.flatMap((p) => (p.mediosPago || []).filter((m) => MEDIOS_CHEQUE.has(m.medioPago) && m.numeroCheque));
+    const numPropios = [...new Set(mediosCheque.filter((m) => m.medioPago.endsWith("propio")).map((m) => m.numeroCheque))];
+    const numTerceros = [...new Set(mediosCheque.filter((m) => m.medioPago.endsWith("tercero")).map((m) => m.numeroCheque))];
+    const [chequesPropios, cobrosTerceros] = await Promise.all([
+      numPropios.length ? ChequePropio.find({ numeroCheque: { $in: numPropios } }).lean() : [],
+      numTerceros.length
+        ? Cobro.find({ "mediosPago.numeroCheque": { $in: numTerceros } }, { cliente: 1, fecha: 1, mediosPago: 1 }).lean()
+        : [],
+    ]);
+    const propioPorNumero = new Map(chequesPropios.map((c) => [c.numeroCheque, c]));
+    const terceroPorClave = new Map();
+    cobrosTerceros.forEach((c) =>
+      (c.mediosPago || []).forEach((m) => {
+        if (m.numeroCheque) terceroPorClave.set(`${m.medioPago}|${m.numeroCheque}`, { cobro: c, medio: m });
+      })
+    );
+    const detalleCheque = (m) => {
+      const base = {
+        medioPago: m.medioPago,
+        numeroCheque: m.numeroCheque,
+        monto: m.monto || 0,
+        fechaCobro: m.fechaCobro || "",
+      };
+      if (m.medioPago.endsWith("propio")) {
+        const c = propioPorNumero.get(m.numeroCheque);
+        return { ...base, fechaCobro: base.fechaCobro || c?.fechaCobro || "", estado: c?.estado || "" };
+      }
+      const tipo = m.medioPago === "Cheque tercero" ? "Cheque" : "E-Cheq";
+      const t = terceroPorClave.get(`${tipo}|${m.numeroCheque}`);
+      return {
+        ...base,
+        fechaCobro: base.fechaCobro || t?.medio.fechaCobro || "",
+        estado: t?.medio.estado || "",
+        recibidoDe: t?.cobro.cliente || "",
+        fechaRecepcion: t?.cobro.fecha || "",
+        observaciones: t?.medio.observaciones || "",
+      };
+    };
+
     const movPagos = pagos.map((p) => {
       const totalPagado = (p.mediosPago || []).reduce((sum, m) => sum + (m.monto || 0), 0);
       const medios = (p.mediosPago || []).map((m) => m.medioPago).join(", ") || "-";
+      // Medios en orden, para que el front pueda hacer clic en los que son cheque.
+      const mediosDetalle = (p.mediosPago || []).map((m) =>
+        MEDIOS_CHEQUE.has(m.medioPago) && m.numeroCheque
+          ? { ...detalleCheque(m), esCheque: true }
+          : { medioPago: m.medioPago, monto: m.monto || 0, esCheque: false }
+      );
       const numeros = [
         ...new Set((p.pagos || []).map((i) => i.factura?.numeroFactura).filter(Boolean)),
       ];
@@ -145,6 +196,7 @@ export const obtenerCuentaCorrienteProveedor = async (req, res) => {
         tipo: "Pago",
         numeroFactura: numeros.length > 0 ? numeros.join(", ") : "-",
         descripcion: medios,
+        mediosDetalle,
         obra: "",
         debito: 0,
         credito: totalPagado,

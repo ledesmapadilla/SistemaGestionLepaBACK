@@ -5,7 +5,11 @@ const tareaSchema = new mongoose.Schema(
     id: { type: String },
     fecha: { type: String, default: "" },
     maquina: { type: String, default: "" },
+    // "tarea" es el Problema (mismas columnas que la tabla de Reparaciones).
     tarea: { type: String, default: "" },
+    trabajoARealizar: { type: String, default: "" },
+    trabajoRealizado: { type: String, default: "" },
+    parte: { type: String, default: "" },
     dias: { type: String, default: "" },
     estado: { type: String, default: "Pendiente" },
     fechaTerminado: { type: String, default: "" },
