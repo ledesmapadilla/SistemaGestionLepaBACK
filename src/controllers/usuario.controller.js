@@ -1,6 +1,7 @@
 import Usuario from "../models/usuario.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { regexTexto } from "../helpers/textoFlexible.js";
 
 export const crearUsuario = async (req, res) => {
   try {
@@ -83,7 +84,12 @@ export const verificarAcceso = async (req, res) => {
 export const loginUsuario = async (req, res) => {
   try {
     const { usuario, contrasena } = req.body;
-    const usuarioDB = await Usuario.findOne({ usuario });
+    // El nombre de usuario se compara sin mayúsculas, acentos ni espacios de
+    // más ("Nacho " entra como "nacho"). La contraseña sí va exacta.
+    if (!usuario || !contrasena) {
+      return res.status(401).json({ msg: "Usuario o contraseña incorrectos" });
+    }
+    const usuarioDB = await Usuario.findOne({ usuario: regexTexto(usuario) });
     if (!usuarioDB) {
       return res.status(401).json({ msg: "Usuario o contraseña incorrectos" });
     }
