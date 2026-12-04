@@ -1,4 +1,5 @@
 import ConsumoGasoil from "../models/consumoGasoil.js";
+import { registrarListaPrecios } from "../helpers/listaPrecios.js";
 
 export const obtenerConsumoGasoil = async (req, res) => {
   try {
@@ -26,6 +27,8 @@ export const guardarConsumoGasoil = async (req, res) => {
       doc = new ConsumoGasoil({ consumos, porcentajeIndirectos });
       await doc.save();
     }
+    // Consumos y % de indirectos entran en la lista de precios.
+    await registrarListaPrecios();
     res.status(200).json(doc);
   } catch (error) {
     console.error(error);

@@ -19,7 +19,15 @@ export const crearPrecio = async (req, res) => {
 // READ - obtener todos
 export const obtenerPrecios = async (req, res) => {
   try {
-    const precios = await Precio.find();
+    // La lista se registra al guardar variables / personal / consumos (no acá:
+    // recalcular en cada lectura hacía lentas Obras y Precios).
+    // ?vigente=1 → solo la lista más reciente (Obras no necesita el historial).
+    if (req.query.vigente) {
+      const ultimo = await Precio.findOne({}, "nombre").sort({ fecha: -1, createdAt: -1 }).lean();
+      const vigente = ultimo ? await Precio.find({ nombre: ultimo.nombre }).lean() : [];
+      return res.status(200).json(vigente);
+    }
+    const precios = await Precio.find().sort({ fecha: -1 }).lean();
     res.status(200).json(precios);
   } catch (error) {
     console.error(error);

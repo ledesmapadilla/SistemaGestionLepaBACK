@@ -1,5 +1,6 @@
 import Personal from "../models/personal.js";
 import { asegurarProveedorDePersonal } from "../helpers/proveedorDePersonal.js";
+import { registrarListaPrecios } from "../helpers/listaPrecios.js";
 
 export const crearPersonal = async (req, res) => {
   try {
@@ -11,6 +12,8 @@ export const crearPersonal = async (req, res) => {
       fechaAlta: req.body.fechaAlta || fechaHoy,
     });
     await nuevoPersonal.save();
+    // El valor hora promedio del personal entra en la lista de precios.
+    await registrarListaPrecios();
     // También queda dado de alta como proveedor. Si falla, la persona ya está
     // creada: se registra el error pero no se corta el alta.
     try {
@@ -91,6 +94,11 @@ export const editarPersonal = async (req, res) => {
       { new: true }
     );
 
+    // Sueldo o alta/baja (solo los activos cuentan) cambian la lista de precios.
+    if (updateData.semanal !== undefined || updateData.activo !== undefined) {
+      await registrarListaPrecios();
+    }
+
     res.status(200).json({
       msg: "Personal actualizado",
       personal: personalActualizado,
@@ -105,6 +113,7 @@ export const editarPersonal = async (req, res) => {
 export const eliminarPersonal = async (req, res) => {
   try {
     await Personal.findByIdAndDelete(req.params.id);
+    await registrarListaPrecios();
     res.status(200).json({ msg: "Personal eliminado" });
   } catch (error) {
     console.error(error);
