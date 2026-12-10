@@ -24,6 +24,8 @@ const itemReparacionSchema = new mongoose.Schema(
     trabajoRealizado: { type: String, default: "" },
     descripcion: { type: String, default: "" },
     parte: { type: String, default: "" },
+    // Quién se encarga de la reparación. Vacío = Zamorano (regla anterior).
+    responsable: { type: String, default: "", trim: true },
     // Prioridad, observaciones, máquina parada, repuestos y detalle ya no se
     // muestran en la tabla de la máquina, pero se conservan (los usan
     // Pendientes de mantenimiento y las tarjetas por responsable).
