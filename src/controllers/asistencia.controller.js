@@ -47,7 +47,29 @@ export const obtenerDatosPantalla = async (req, res) => {
 
 export const obtenerAsistencia = async (req, res) => {
   try {
-    const { fecha, anio, mes, desde, hasta, soloHorometros, soloCompensar } = req.query;
+    const { fecha, anio, mes, desde, hasta, soloHorometros, soloCompensar, soloVacaciones } = req.query;
+    // Solo los días con obra "Vacaciones" hasta el fin de `anio` (todos los
+    // años anteriores incluidos): [{ fecha, personal, observaciones }]. La
+    // página de Vacaciones los usa para los días tomados y para arrastrar lo
+    // pendiente de un año al siguiente.
+    if (soloVacaciones === "true") {
+      const filtroAnio = anio ? { fecha: { $lt: `${Number(anio) + 1}` } } : {};
+      const docs = await Asistencia.aggregate([
+        { $match: { ...filtroAnio, "registros.obra": { $regex: "^\\s*vacaciones\\s*$", $options: "i" } } },
+        { $unwind: "$registros" },
+        { $match: { "registros.obra": { $regex: "^\\s*vacaciones\\s*$", $options: "i" } } },
+        {
+          $project: {
+            _id: 0,
+            fecha: 1,
+            personal: "$registros.personal",
+            observaciones: "$registros.observaciones",
+          },
+        },
+        { $sort: { fecha: 1 } },
+      ]);
+      return res.status(200).json(docs);
+    }
     // Solo los registros con "Compensar" activado, de toda la historia:
     // [{ fecha, registros: [{ personal, entra, sale, observaciones }] }]. Es lo
     // que usa la solapa "Horas compensadas" del resumen semanal. Los días

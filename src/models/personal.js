@@ -15,8 +15,39 @@ const personalSchema = new mongoose.Schema(
       },
     ],
     activo: { type: Boolean, default: true },
+    empresa: { type: String, enum: ["Lepa", "TodoVial"], default: "Lepa" },
     fechaAlta: { type: String, default: null },
     fechaDesactivado: { type: String, default: null },
+    // Días de vacaciones editados a mano, por año. Si un año no figura, la
+    // página de Vacaciones calcula los que corresponden por antigüedad.
+    vacaciones: [
+      {
+        anio: { type: Number, required: true },
+        dias: { type: Number, required: true },
+        _id: false,
+      },
+    ],
+    // Por año (no se arrastra): ajuste a mano del saldo de vacaciones (lo que
+    // se suma/resta al saldo calculado) y observaciones de la planilla.
+    vacacionesAnio: [
+      {
+        anio: { type: Number, required: true },
+        ajusteSaldo: { type: Number, default: 0 },
+        observaciones: { type: String, default: "" },
+        // Cada vez que se corrige el saldo a mano: cuándo, quién y de/a cuánto.
+        historialSaldo: [
+          {
+            fecha: { type: String },
+            usuario: { type: String, default: "" },
+            anterior: { type: Number },
+            nuevo: { type: Number },
+            justificacion: { type: String, default: "" },
+            _id: false,
+          },
+        ],
+        _id: false,
+      },
+    ],
     talles: {
       camisa: { type: String, default: "" },
       pantalon: { type: String, default: "" },
