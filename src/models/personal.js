@@ -48,6 +48,19 @@ const personalSchema = new mongoose.Schema(
         _id: false,
       },
     ],
+    // Página Cuentas personal: datos por año, cargados a mano desde Editar.
+    // null = sin cargar (se muestra "-").
+    cuentasAnio: [
+      {
+        anio: { type: Number, required: true },
+        aguinaldoJunio: { type: Number, default: null },
+        aguinaldoDiciembre: { type: Number, default: null },
+        pagos: { type: Number, default: null },
+        anticipos: { type: Number, default: null },
+        observaciones: { type: String, default: "" },
+        _id: false,
+      },
+    ],
     talles: {
       camisa: { type: String, default: "" },
       pantalon: { type: String, default: "" },
