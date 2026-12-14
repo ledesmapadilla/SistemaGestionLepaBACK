@@ -38,6 +38,7 @@ import filtroMaquinaRoutes from "./filtroMaquina.routes.js";
 import publicoGasoilRoutes from "./publicoGasoil.routes.js";
 import usuariosPublicoRoutes from "./usuarioPublico.routes.js";
 import escalaVacacionesRoutes from "./escalaVacaciones.routes.js";
+import usoVercelRoutes from "./usoVercel.routes.js";
 import verificarToken from "../middleware/auth.middleware.js";
 
 const router = Router();
@@ -89,5 +90,6 @@ router.use("/entrega-epp", entregaEPPRoutes);
 router.use("/cargas-gasoil", cargaGasoilRoutes);
 router.use("/filtros-maquina", filtroMaquinaRoutes);
 router.use("/escala-vacaciones", escalaVacacionesRoutes);
+router.use("/uso-vercel", usoVercelRoutes);
 
 export default router;
