@@ -15,9 +15,11 @@
  *
  * Active CPU (4 horas) no sale por esta API: se mira en Settings › Usage.
  *
- * Los 512 MB son de todo el cluster, compartido con otras bases (Tablero,
- * Mush, agendas): acá se suman solo dbSistemaGestionLEPA y dbTareasMantenimiento.
- * Se cuentan los datos sin comprimir más los índices.
+ * Los 512 MB son del cluster del proyecto Sistema Lepa en Atlas: se suman
+ * dbSistemaGestionLEPA y dbTareasMantenimiento. Para ese límite cuentan los
+ * datos sin comprimir MÁS los índices (docs de Atlas, Free Cluster Limits),
+ * así que se usa dataSize + indexSize. Ojo: lo que Atlas muestra como Logical
+ * Data Size es solo dataSize (14/12/2026: 1,7 MB de datos + 2,8 de índices = 4,5).
  *
  * → { desde, hasta, actualizado, recursos: [{ id, nombre, usado, limite, unidad }],
  *     bases: [{ nombre, usado }], base: { nombre, usado, limite, unidad }, errorVercel? }
@@ -51,7 +53,7 @@ const tamanioBases = async () => {
     BASES.map(async (nombre) => {
       try {
         const s = await mongoose.connection.client.db(nombre).stats();
-        return { nombre, usado: (s.dataSize + s.indexSize) / 1e6 };
+        return { nombre, usado: (s.dataSize + s.indexSize) / 1e6, datos: s.dataSize / 1e6, indices: s.indexSize / 1e6 };
       } catch {
         return null;
       }
@@ -135,7 +137,14 @@ export const usoVercel = async (req, res) => {
       }),
       bases,
       base: bases.length
-        ? { nombre: "Bases de Lepa", usado: bases.reduce((t, b) => t + b.usado, 0), limite: LIMITE_BASE_MB, unidad: "MB" }
+        ? {
+            nombre: "Bases de Lepa",
+            usado: bases.reduce((t, b) => t + b.usado, 0),
+            datos: bases.reduce((t, b) => t + b.datos, 0),
+            indices: bases.reduce((t, b) => t + b.indices, 0),
+            limite: LIMITE_BASE_MB,
+            unidad: "MB",
+          }
         : null,
     };
     // Con error no se guarda: se vuelve a intentar en la próxima visita.
