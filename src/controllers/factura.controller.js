@@ -27,6 +27,25 @@ export const obtenerFacturas = async (req, res) => {
   }
 };
 
+// Una sola factura, con los remitos igual que en el listado. La usa el detalle
+// que se abre desde Cuenta Corriente.
+export const obtenerFacturaPorId = async (req, res) => {
+  try {
+    const factura = await Factura.findById(req.params.id)
+      .populate({
+        path: "remitos",
+        select: "remito fecha estado montoFacturado obra items.fecha items.cantidad items.precioUnitario",
+        populate: { path: "obra", select: "nombreobra razonsocial" },
+      })
+      .lean();
+    if (!factura) return res.status(404).json({ msg: "Factura no encontrada" });
+    res.status(200).json(factura);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ msg: "Error al obtener la factura" });
+  }
+};
+
 // El montoFacturado y el estado de los remitos NUNCA se suman/restan acá: se
 // recalculan desde las facturas vigentes con sincronizarRemitos (ver
 // helpers/montoFacturado.js). Así da igual en qué orden se carguen facturas y
@@ -57,8 +76,21 @@ const restaurarSiNoTieneNC = async (original, excluirNcId) => {
 
 export const crearFactura = async (req, res) => {
   try {
-    const { fecha, tipoFactura, numeroFactura, cliente, remitos, total, montosPorRemito, estadoPago, facturaAsociada } = req.body;
+    const { fecha, tipoFactura, numeroFactura, cliente, remitos, total, montosPorRemito, estadoPago, facturaAsociada, observaciones, descuento } = req.body;
     const esNotaCredito = tipoFactura === "Nota de Crédito";
+
+    // Descuento/bonificación (sin IVA): solo en facturas, nunca negativo ni
+    // mayor a lo que suman los remitos. El `total` ya llega con el descuento restado.
+    const montoDescuento = esNotaCredito ? 0 : Math.round((Number(descuento?.monto) || 0) * 100) / 100;
+    if (montoDescuento < 0) {
+      return res.status(400).json({ msg: "El descuento/bonificación no puede ser negativo." });
+    }
+    if (montoDescuento > 0) {
+      const sumaRemitos = (montosPorRemito || []).reduce((s, m) => s + (Number(m.monto) || 0), 0);
+      if (montoDescuento > sumaRemitos + 1) {
+        return res.status(400).json({ msg: "El descuento/bonificación no puede superar el subtotal de los remitos." });
+      }
+    }
 
     if (!esNotaCredito && Array.isArray(remitos) && remitos.length > 0) {
       // Un remito con total $0 no se puede facturar: quedaría marcado
@@ -112,6 +144,10 @@ export const crearFactura = async (req, res) => {
       montosPorRemito: montosPorRemito || [],
       ...(estadoPago && { estadoPago }),
       ...(facturaAsociada && { facturaAsociada }),
+      observaciones: (observaciones || "").trim(),
+      ...(montoDescuento > 0 && {
+        descuento: { monto: montoDescuento, observacion: String(descuento?.observacion || "").trim() },
+      }),
     });
     await nuevaFactura.save();
 

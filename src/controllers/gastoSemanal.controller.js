@@ -14,6 +14,46 @@ export const obtenerGastoSemanal = async (req, res) => {
   }
 };
 
+// Anticipos a cuenta personal: extras de Gastos Semanales cargados con efecto
+// "cuenta" (suman al semanal como un aumento y van en contra en Cuentas personal).
+// ?anio=2026 → los del año, por la fecha del extra (o la semana si no tiene).
+export const ANTICIPO_CUENTA = "cuenta";
+
+export const listarAnticipos = async (req, res) => {
+  try {
+    const anio = String(req.query.anio || "").trim();
+    if (!/^\d{4}$/.test(anio)) return res.status(400).json({ msg: "Falta el año (?anio=AAAA)" });
+
+    const anticipos = await GastoSemanal.aggregate([
+      { $match: { "registros.extras.descuentaAumenta": ANTICIPO_CUENTA } },
+      { $unwind: "$registros" },
+      { $unwind: "$registros.extras" },
+      { $match: { "registros.extras.descuentaAumenta": ANTICIPO_CUENTA } },
+      {
+        $project: {
+          _id: 0,
+          semana: 1,
+          personal: "$registros.personal",
+          fecha: {
+            $cond: [
+              { $gt: [{ $strLenCP: { $ifNull: ["$registros.extras.fecha", ""] } }, 0] },
+              "$registros.extras.fecha",
+              "$semana",
+            ],
+          },
+          monto: { $ifNull: ["$registros.extras.monto", 0] },
+          detalle: { $ifNull: ["$registros.extras.detalle", ""] },
+        },
+      },
+      { $match: { fecha: { $regex: `^${anio}-` } } },
+      { $sort: { fecha: 1 } },
+    ]);
+    res.status(200).json(anticipos);
+  } catch (error) {
+    res.status(500).json({ msg: "Error al listar anticipos", detalle: error.message });
+  }
+};
+
 export const guardarGastoSemanal = async (req, res) => {
   try {
     const { semana, registros, proveedores } = req.body;

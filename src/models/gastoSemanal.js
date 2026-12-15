@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 
 const extraSchema = new mongoose.Schema({
   fecha: { type: String },
+  // "aumenta" | "descuenta" | "cuenta" (anticipo a cuenta personal: suma al
+  // semanal como "aumenta" y además va en contra en Cuentas personal).
   descuentaAumenta: { type: String, default: "aumenta" },
   monto: { type: Number, default: 0 },
   detalle: { type: String, default: "" },

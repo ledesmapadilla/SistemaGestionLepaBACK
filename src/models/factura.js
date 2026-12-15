@@ -18,6 +18,13 @@ const facturaSchema = new mongoose.Schema(
       default: "Pendiente",
     },
     facturaAsociada: { type: String, default: "" },
+    observaciones: { type: String, default: "" },
+    // Descuento/bonificación sin IVA: ya viene restado en `total`. No afecta
+    // lo facturado de cada remito (`montosPorRemito`).
+    descuento: {
+      monto: { type: Number, default: 0 },
+      observacion: { type: String, default: "" },
+    },
     montosPorRemito: [
       {
         remitoId: { type: mongoose.Schema.Types.ObjectId, ref: "Remito" },

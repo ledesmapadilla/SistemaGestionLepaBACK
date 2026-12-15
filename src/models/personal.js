@@ -55,6 +55,8 @@ const personalSchema = new mongoose.Schema(
         anio: { type: Number, required: true },
         aguinaldoJunio: { type: Number, default: null },
         aguinaldoDiciembre: { type: Number, default: null },
+        // Saldo que quedó del año anterior (puede ser negativo: debe el empleado).
+        deudaAnterior: { type: Number, default: null },
         pagos: { type: Number, default: null },
         anticipos: { type: Number, default: null },
         observaciones: { type: String, default: "" },
