@@ -59,6 +59,26 @@ const personalSchema = new mongoose.Schema(
         deudaAnterior: { type: Number, default: null },
         pagos: { type: Number, default: null },
         anticipos: { type: Number, default: null },
+        // Anticipos cargados a mano desde el detalle de Anticipos ("Otro
+        // anticipo"); se suman a los que vienen de Gastos Semanales.
+        anticiposManuales: [
+          {
+            fecha: { type: String, default: "" }, // YYYY-MM-DD
+            monto: { type: Number, required: true },
+            detalle: { type: String, default: "" },
+            _id: false,
+          },
+        ],
+        // Pagos cargados uno por uno desde el detalle de Pagos ("Otro pago").
+        // `pagos` (número suelto) queda como el total cargado antes de esto.
+        pagosDetalle: [
+          {
+            fecha: { type: String, default: "" }, // YYYY-MM-DD
+            monto: { type: Number, required: true },
+            detalle: { type: String, default: "" },
+            _id: false,
+          },
+        ],
         observaciones: { type: String, default: "" },
         _id: false,
       },
