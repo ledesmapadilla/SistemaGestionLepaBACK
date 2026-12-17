@@ -115,7 +115,7 @@ export const obtenerCuentaCorrienteProveedor = async (req, res) => {
     const filtro = { proveedor: regexTexto(proveedor) };
     const [facturas, pagos, devoluciones] = await Promise.all([
       FacturaProveedor.find(filtro).sort({ fecha: 1 }).lean(),
-      PagoProveedor.find(filtro).sort({ fecha: 1 }).populate({ path: "pagos.factura", select: "numeroFactura" }).lean(),
+      PagoProveedor.find(filtro).sort({ fecha: 1 }).populate({ path: "pagos.factura", select: "numeroFactura tipoFactura fecha obra concepto" }).lean(),
       Cobro.find({ cliente: regexTexto(proveedor), origen: "proveedor" }).sort({ fecha: 1 }).lean(),
     ]);
 
@@ -197,6 +197,19 @@ export const obtenerCuentaCorrienteProveedor = async (req, res) => {
         numeroFactura: numeros.length > 0 ? numeros.join(", ") : "-",
         descripcion: medios,
         mediosDetalle,
+        // Para el detalle del pago: de dónde sale y a qué facturas se imputó.
+        origen: (p.mediosPago || []).some((m) => m.medioPago === "Efectivo gastos semanal")
+          ? "Gastos semanales"
+          : "Pago a proveedores",
+        observaciones: p.observaciones || "",
+        imputaciones: (p.pagos || []).map((i) => ({
+          numeroFactura: i.factura?.numeroFactura || "",
+          tipoFactura: i.factura?.tipoFactura || "",
+          fecha: i.factura?.fecha || "",
+          obra: i.factura?.obra || "",
+          concepto: i.factura?.concepto || "",
+          montoPagado: i.montoPagado || 0,
+        })),
         obra: "",
         debito: 0,
         credito: totalPagado,
