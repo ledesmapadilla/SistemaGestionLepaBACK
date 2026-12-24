@@ -1,5 +1,6 @@
 import FacturaProveedor from "../models/facturaProveedor.js";
 import PagoProveedor from "../models/pagoProveedor.js";
+import AsignacionSaldoProveedor from "../models/asignacionSaldoProveedor.js";
 import { recalcularEstados } from "./pagoProveedor.controller.js";
 
 export const obtenerFacturasProveedores = async (req, res) => {
@@ -68,6 +69,8 @@ export const eliminarFacturaProveedor = async (req, res) => {
     }
 
     await FacturaProveedor.findByIdAndDelete(id);
+    // El saldo que estaba anotado contra esta factura vuelve a quedar sin asignar.
+    await AsignacionSaldoProveedor.deleteMany({ factura: id });
     res.status(200).json({ msg: "Factura eliminada correctamente" });
   } catch (error) {
     console.error(error);

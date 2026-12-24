@@ -4,6 +4,7 @@ import FacturaProveedor from "../models/facturaProveedor.js";
 import { regexTexto } from "../helpers/textoFlexible.js";
 import Cobro from "../models/cobro.js";
 import ChequePropio from "../models/chequePropio.js";
+import AsignacionSaldoProveedor from "../models/asignacionSaldoProveedor.js";
 import { saldoProveedor, sumaMedios } from "../helpers/saldoProveedor.js";
 
 const totalFactura = (f) =>
@@ -74,6 +75,9 @@ export const obtenerPagosProveedores = async (req, res) => {
 export const crearPagoProveedor = async (req, res) => {
   try {
     const { fecha, proveedor, observaciones, mediosPago, pagos } = req.body;
+    // Puede venir sin facturas (pago a cuenta corriente), pero no sin plata.
+    if (sumaMedios({ mediosPago }) <= 0)
+      return res.status(400).json({ msg: "Agregá al menos una forma de pago con monto" });
     const nuevoPago = new PagoProveedor({ fecha, proveedor, observaciones, mediosPago, pagos });
     await nuevoPago.save();
     await recalcularEstados((pagos || []).map((p) => p.factura));
@@ -218,6 +222,57 @@ export const eliminarPagoProveedor = async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ msg: "Error al eliminar pago de proveedor" });
+  }
+};
+
+// ── Asignación del saldo negativo a facturas ya pagadas ─────────────
+// Solo deja anotado contra qué factura fue el pago de más: no mueve el saldo.
+// Se leen junto con el detalle de la cuenta corriente del proveedor.
+export const crearAsignacionSaldo = async (req, res) => {
+  try {
+    const { proveedor, factura: facturaId, observaciones = "" } = req.body;
+    const monto = Math.round((Number(req.body.monto) || 0) * 100) / 100;
+    if (!proveedor || !mongoose.isValidObjectId(facturaId) || monto <= 0)
+      return res.status(400).json({ msg: "Proveedor, factura y monto son obligatorios" });
+
+    const facturas = await FacturaProveedor.find(
+      { proveedor: regexTexto(proveedor) }, "estadoPago tipoFactura"
+    ).lean();
+    const factura = facturas.find((f) => f._id.toString() === facturaId.toString());
+    if (!factura) return res.status(404).json({ msg: "La factura no es de este proveedor" });
+    if (factura.tipoFactura === "Nota de Crédito" || factura.estadoPago !== "Pagada")
+      return res.status(400).json({ msg: "Solo se puede asignar a una factura ya pagada" });
+
+    const [saldo, previas] = await Promise.all([
+      saldoProveedor(proveedor),
+      AsignacionSaldoProveedor.find({ factura: { $in: facturas.map((f) => f._id) } }, "monto").lean(),
+    ]);
+    const disponible = -saldo - previas.reduce((s, a) => s + a.monto, 0);
+    if (monto > disponible + 0.01)
+      return res.status(400).json({ msg: `El monto supera lo que queda sin asignar (${pesos(Math.max(0, disponible))})` });
+
+    const asignacion = await AsignacionSaldoProveedor.create({
+      fecha: new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }),
+      proveedor,
+      factura: factura._id,
+      monto,
+      observaciones,
+    });
+    res.status(201).json({ msg: "Saldo asignado", asignacion });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ msg: "Error al asignar el saldo" });
+  }
+};
+
+export const eliminarAsignacionSaldo = async (req, res) => {
+  try {
+    const borrada = await AsignacionSaldoProveedor.findByIdAndDelete(req.params.id);
+    if (!borrada) return res.status(404).json({ msg: "Asignación no encontrada" });
+    res.status(200).json({ msg: "Asignación eliminada" });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ msg: "Error al eliminar la asignación" });
   }
 };
 

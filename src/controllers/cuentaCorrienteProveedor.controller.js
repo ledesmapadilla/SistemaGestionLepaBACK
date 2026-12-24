@@ -3,6 +3,7 @@ import PagoProveedor from "../models/pagoProveedor.js";
 import Cobro from "../models/cobro.js";
 import { regexTexto } from "../helpers/textoFlexible.js";
 import ChequePropio from "../models/chequePropio.js";
+import AsignacionSaldoProveedor from "../models/asignacionSaldoProveedor.js";
 
 const MEDIOS_CHEQUE = new Set(["Cheque propio", "E-Cheq propio", "Cheque tercero", "E-Cheq tercero"]);
 
@@ -119,6 +120,11 @@ export const obtenerCuentaCorrienteProveedor = async (req, res) => {
       Cobro.find({ cliente: regexTexto(proveedor), origen: "proveedor" }).sort({ fecha: 1 }).lean(),
     ]);
 
+    // Pagos de más anotados contra facturas ya pagadas (informativo, no suma al saldo).
+    const asignaciones = await AsignacionSaldoProveedor.find({ factura: { $in: facturas.map((f) => f._id) } })
+      .sort({ createdAt: 1 })
+      .lean();
+
     const movFacturas = facturas.map((f) => {
       const monto = totalFactura(f);
       const esNota = f.tipoFactura === "Nota de Crédito";
@@ -130,6 +136,11 @@ export const obtenerCuentaCorrienteProveedor = async (req, res) => {
         numeroFactura: `${f.tipoFactura} - N° ${f.numeroFactura}`,
         descripcion: f.concepto || "-",
         obra: f.obra || "",
+        esNota,
+        estadoPago: f.estadoPago,
+        asignaciones: asignaciones
+          .filter((a) => a.factura.toString() === f._id.toString())
+          .map(({ _id, fecha, monto, observaciones }) => ({ _id, fecha, monto, observaciones })),
         debito: esNota ? 0 : monto,
         credito: esNota ? Math.abs(monto) : 0,
       };
@@ -194,7 +205,7 @@ export const obtenerCuentaCorrienteProveedor = async (req, res) => {
         fecha: p.fecha,
         proveedor: p.proveedor,
         tipo: "Pago",
-        numeroFactura: numeros.length > 0 ? numeros.join(", ") : "-",
+        numeroFactura: numeros.length > 0 ? numeros.join(", ") : "A cuenta corriente",
         descripcion: medios,
         mediosDetalle,
         // Para el detalle del pago: de dónde sale y a qué facturas se imputó.
