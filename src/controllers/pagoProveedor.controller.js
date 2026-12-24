@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import PagoProveedor from "../models/pagoProveedor.js";
 import FacturaProveedor from "../models/facturaProveedor.js";
-import { regexTexto } from "../helpers/textoFlexible.js";
+import { regexTexto, mismoTexto } from "../helpers/textoFlexible.js";
 import Cobro from "../models/cobro.js";
 import ChequePropio from "../models/chequePropio.js";
 import AsignacionSaldoProveedor from "../models/asignacionSaldoProveedor.js";
@@ -85,6 +85,51 @@ export const crearPagoProveedor = async (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ msg: "Error al crear pago de proveedor" });
+  }
+};
+
+// Usa lo que un pago dejó a cuenta corriente (medios − facturas imputadas) para
+// pagar una factura pendiente. No mueve el saldo del proveedor: la plata ya estaba.
+export const imputarPagoProveedor = async (req, res) => {
+  try {
+    const { factura: facturaId } = req.body;
+    const monto = Math.round((Number(req.body.monto) || 0) * 100) / 100;
+    if (!mongoose.isValidObjectId(facturaId) || monto <= 0)
+      return res.status(400).json({ msg: "Factura y monto son obligatorios" });
+
+    const [pago, factura] = await Promise.all([
+      PagoProveedor.findById(req.params.id),
+      FacturaProveedor.findById(facturaId).lean(),
+    ]);
+    if (!pago) return res.status(404).json({ msg: "Pago no encontrado" });
+    if (!factura || !mismoTexto(factura.proveedor, pago.proveedor))
+      return res.status(400).json({ msg: "La factura no es de este proveedor" });
+    if (factura.tipoFactura === "Nota de Crédito")
+      return res.status(400).json({ msg: "No se puede pagar una nota de crédito" });
+
+    const disponible = sumaMedios(pago) - pago.pagos.reduce((s, i) => s + i.montoPagado, 0);
+    if (monto > disponible + 0.01)
+      return res.status(400).json({ msg: `El monto supera lo que quedó a cuenta corriente (${pesos(Math.max(0, disponible))})` });
+
+    const pagosFactura = await PagoProveedor.find({ "pagos.factura": factura._id }, "pagos").lean();
+    const pagado = pagosFactura
+      .flatMap((p) => p.pagos)
+      .filter((i) => i.factura.toString() === factura._id.toString())
+      .reduce((s, i) => s + i.montoPagado, 0);
+    const pendiente = totalFactura(factura) - pagado;
+    if (monto > pendiente + 0.01)
+      return res.status(400).json({ msg: `El monto supera el saldo de la factura (${pesos(Math.max(0, pendiente))})` });
+
+    // Si el pago ya tenía parte imputada a esa factura, se suma a esa línea.
+    const existente = pago.pagos.find((i) => i.factura.toString() === factura._id.toString());
+    if (existente) existente.montoPagado = Math.round((existente.montoPagado + monto) * 100) / 100;
+    else pago.pagos.push({ factura: factura._id, montoPagado: monto });
+    await pago.save();
+    await recalcularEstados([factura._id]);
+    res.status(200).json({ msg: "Factura asignada al pago", pago });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ msg: "Error al asignar la factura al pago" });
   }
 };
 

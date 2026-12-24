@@ -3,6 +3,7 @@ import {
   obtenerPagosProveedores,
   crearPagoProveedor,
   crearPagoEfectivoProveedor,
+  imputarPagoProveedor,
   editarPagoProveedor,
   eliminarPagoProveedor,
   obtenerDevolucionesProveedores,
@@ -21,6 +22,7 @@ router.delete("/devoluciones/:id", eliminarDevolucionProveedor);
 router.post("/asignaciones", crearAsignacionSaldo);
 router.delete("/asignaciones/:id", eliminarAsignacionSaldo);
 router.post("/efectivo", crearPagoEfectivoProveedor);
+router.post("/:id/imputar", imputarPagoProveedor);
 router.post("/", crearPagoProveedor);
 router.put("/:id", editarPagoProveedor);
 router.delete("/:id", eliminarPagoProveedor);
