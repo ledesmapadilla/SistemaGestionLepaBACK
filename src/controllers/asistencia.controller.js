@@ -71,9 +71,9 @@ export const obtenerAsistencia = async (req, res) => {
       return res.status(200).json(docs);
     }
     // Solo los registros con "Compensar" activado, de toda la historia:
-    // [{ fecha, registros: [{ personal, entra, sale, observaciones }] }]. Es lo
-    // que usa la solapa "Horas compensadas" del resumen semanal. Los días
-    // ausente/media falta no compensan horas.
+    // [{ fecha, registros: [{ personal, entra, sale, ausente, observaciones }] }]. Es lo
+    // que usa la solapa "Horas compensadas" del resumen semanal. Un
+    // día ausente compensa la jornada completa; la media falta no compensa.
     if (soloCompensar === "true") {
       const compensados = {
         $filter: {
@@ -82,7 +82,6 @@ export const obtenerAsistencia = async (req, res) => {
           cond: {
             $and: [
               { $eq: ["$$r.compensar", true] },
-              { $ne: ["$$r.ausente", true] },
               { $ne: ["$$r.mediaFalta", true] },
             ],
           },
@@ -98,7 +97,7 @@ export const obtenerAsistencia = async (req, res) => {
               $map: {
                 input: compensados,
                 as: "r",
-                in: { personal: "$$r.personal", entra: "$$r.entra", sale: "$$r.sale", observaciones: "$$r.observaciones" },
+                in: { personal: "$$r.personal", entra: "$$r.entra", sale: "$$r.sale", ausente: "$$r.ausente", observaciones: "$$r.observaciones" },
               },
             },
           },
