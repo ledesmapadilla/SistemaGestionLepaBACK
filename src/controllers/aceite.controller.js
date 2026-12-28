@@ -26,10 +26,13 @@ export const listarAceites = async (req, res) => {
 
 // Aceites con stock en el límite o por debajo: alimenta la gota roja de aviso.
 const STOCK_MINIMO = 50;
+// La grasa se maneja con cantidades chicas: no cuenta para el aviso.
+const SIN_AVISO = /^\s*grasa\b/i;
 
 export const listarStockBajo = async (req, res) => {
   try {
     const bajos = await Aceite.aggregate([
+      { $match: { tipo: { $not: SIN_AVISO } } },
       {
         $project: {
           tipo: 1,
