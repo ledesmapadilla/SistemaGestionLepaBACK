@@ -7,6 +7,9 @@ const aceiteSchema = new Schema(
     denominacion: { type: String, trim: true },
     uso: { type: String, required: true, trim: true },
 
+    // Alarma prendida a mano (grasa e hidráulico 68, ver ALARMA_MANUAL en el controller)
+    alarmaManual: { type: Boolean, default: false },
+
     movimientos: [
       {
         tipoMov: { type: String, enum: ["INGRESO", "SALIDA"], required: true },

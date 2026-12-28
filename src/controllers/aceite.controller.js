@@ -26,16 +26,16 @@ export const listarAceites = async (req, res) => {
 
 // Aceites con stock en el límite o por debajo: alimenta la gota roja de aviso.
 const STOCK_MINIMO = 50;
-// La grasa se maneja con cantidades chicas: no cuenta para el aviso.
-const SIN_AVISO = /^\s*grasa\b/i;
+// Estos no miran el stock: avisan solo si se les prende la alarma a mano.
+const ALARMA_MANUAL = /^\s*(grasa|hidr[aá]ulico\s*68)\b/i;
 
 export const listarStockBajo = async (req, res) => {
   try {
     const bajos = await Aceite.aggregate([
-      { $match: { tipo: { $not: SIN_AVISO } } },
       {
         $project: {
           tipo: 1,
+          alarmaManual: 1,
           stock: {
             $round: [
               {
@@ -58,7 +58,14 @@ export const listarStockBajo = async (req, res) => {
           },
         },
       },
-      { $match: { stock: { $lte: STOCK_MINIMO } } },
+      {
+        $match: {
+          $or: [
+            { tipo: { $not: ALARMA_MANUAL }, stock: { $lte: STOCK_MINIMO } },
+            { tipo: ALARMA_MANUAL, alarmaManual: true },
+          ],
+        },
+      },
       { $sort: { tipo: 1 } },
     ]);
     res.status(200).json(bajos);
