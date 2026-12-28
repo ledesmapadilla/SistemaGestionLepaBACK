@@ -1,5 +1,14 @@
 import Aceite from "../models/aceite.js";
 
+// Posterior a hoy en Argentina (el servidor corre en UTC). La fecha del
+// movimiento se guarda a las 00:00 UTC, así que se compara solo el día.
+const esFechaFutura = (fecha) => {
+  const d = new Date(fecha);
+  if (!fecha || isNaN(d)) return false; // la falta de fecha la valida el modelo
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+  return d.toISOString().slice(0, 10) > hoy;
+};
+
 export const listarAceites = async (req, res) => {
   try {
     const aceites = await Aceite.find();
@@ -26,6 +35,7 @@ export const registrarCompra = async (req, res) => {
   try {
     const { id } = req.params;
     const { fecha, proveedor, marca, cantidad, precio, observaciones } = req.body;
+    if (esFechaFutura(fecha)) return res.status(400).json({ msg: "La fecha no puede ser futura" });
 
     const aceite = await Aceite.findById(id);
     if (!aceite) return res.status(404).json({ msg: "Aceite no encontrado" });
@@ -52,6 +62,7 @@ export const registrarConsumo = async (req, res) => {
   try {
     const { id } = req.params;
     const { fecha, litros, maquina, obra, observaciones } = req.body;
+    if (esFechaFutura(fecha)) return res.status(400).json({ msg: "La fecha no puede ser futura" });
 
     const aceite = await Aceite.findById(id);
     if (!aceite) return res.status(404).json({ msg: "Aceite no encontrado" });
@@ -98,6 +109,7 @@ export const editarMovimiento = async (req, res) => {
   try {
     const { id, movId } = req.params;
     const { fecha, proveedor, marca, cantidad, precio, maquina, obra, observaciones } = req.body;
+    if (esFechaFutura(fecha)) return res.status(400).json({ msg: "La fecha no puede ser futura" });
 
     const aceite = await Aceite.findById(id);
     if (!aceite) return res.status(404).json({ msg: "Aceite no encontrado" });
