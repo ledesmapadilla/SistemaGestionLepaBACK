@@ -9,6 +9,11 @@ const esFechaFutura = (fecha) => {
   return d.toISOString().slice(0, 10) > hoy;
 };
 
+// Un consumo cargado como "Ajuste" tiene que explicar el motivo.
+const MSG_AJUSTE = "En un ajuste las observaciones son obligatorias";
+const ajusteSinObservaciones = (maquina, observaciones) =>
+  maquina === "Ajuste" && !(observaciones || "").trim();
+
 export const listarAceites = async (req, res) => {
   try {
     const aceites = await Aceite.find();
@@ -63,6 +68,7 @@ export const registrarConsumo = async (req, res) => {
     const { id } = req.params;
     const { fecha, litros, maquina, obra, observaciones } = req.body;
     if (esFechaFutura(fecha)) return res.status(400).json({ msg: "La fecha no puede ser futura" });
+    if (ajusteSinObservaciones(maquina, observaciones)) return res.status(400).json({ msg: MSG_AJUSTE });
 
     const aceite = await Aceite.findById(id);
     if (!aceite) return res.status(404).json({ msg: "Aceite no encontrado" });
@@ -125,6 +131,7 @@ export const editarMovimiento = async (req, res) => {
     if (maquina !== undefined) mov.maquina = maquina;
     if (obra !== undefined) mov.obra = obra;
     if (observaciones !== undefined) mov.observaciones = observaciones;
+    if (ajusteSinObservaciones(mov.maquina, mov.observaciones)) return res.status(400).json({ msg: MSG_AJUSTE });
 
     await aceite.save();
     res.status(200).json({ msg: "Movimiento actualizado", aceite });
