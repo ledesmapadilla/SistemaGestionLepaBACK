@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   listarAceites,
+  listarStockBajo,
   crearAceite,
   editarAceite,
   borrarAceite,
@@ -15,6 +16,8 @@ const router = Router();
 router.route("/")
   .get(listarAceites)
   .post(crearAceite);
+
+router.get("/stock-bajo", listarStockBajo);
 
 router.route("/:id")
   .put(editarAceite)

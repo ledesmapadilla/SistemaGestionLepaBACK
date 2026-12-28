@@ -24,6 +24,47 @@ export const listarAceites = async (req, res) => {
   }
 };
 
+// Aceites con stock en el límite o por debajo: alimenta la gota roja de aviso.
+const STOCK_MINIMO = 50;
+
+export const listarStockBajo = async (req, res) => {
+  try {
+    const bajos = await Aceite.aggregate([
+      {
+        $project: {
+          tipo: 1,
+          stock: {
+            $round: [
+              {
+                $sum: {
+                  $map: {
+                    input: { $ifNull: ["$movimientos", []] },
+                    as: "m",
+                    in: {
+                      $cond: [
+                        { $eq: ["$$m.tipoMov", "INGRESO"] },
+                        "$$m.litros",
+                        { $multiply: ["$$m.litros", -1] },
+                      ],
+                    },
+                  },
+                },
+              },
+              2,
+            ],
+          },
+        },
+      },
+      { $match: { stock: { $lte: STOCK_MINIMO } } },
+      { $sort: { tipo: 1 } },
+    ]);
+    res.status(200).json(bajos);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ msg: "Error al consultar el stock de aceites" });
+  }
+};
+
 export const crearAceite = async (req, res) => {
   try {
     const { tipo, marca, denominacion, uso } = req.body;
