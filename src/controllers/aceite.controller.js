@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Aceite from "../models/aceite.js";
 
 // Posterior a hoy en Argentina (el servidor corre en UTC). La fecha del
@@ -176,7 +177,7 @@ export const borrarAceite = async (req, res) => {
 export const editarMovimiento = async (req, res) => {
   try {
     const { id, movId } = req.params;
-    const { fecha, proveedor, marca, cantidad, precio, maquina, obra, observaciones } = req.body;
+    const { fecha, tipoAceite, proveedor, marca, cantidad, precio, maquina, obra, observaciones } = req.body;
     if (esFechaFutura(fecha)) return res.status(400).json({ msg: "La fecha no puede ser futura" });
 
     const aceite = await Aceite.findById(id);
@@ -196,6 +197,32 @@ export const editarMovimiento = async (req, res) => {
     if (ajusteSinObservaciones(mov.maquina, mov.observaciones)) return res.status(400).json({ msg: MSG_AJUSTE });
     const errLitros = mov.tipoMov === "SALIDA" ? errorLitros(mov.maquina, mov.litros) : null;
     if (errLitros) return res.status(400).json({ msg: errLitros });
+
+    // Cambió el tipo de aceite: el movimiento pasa al otro aceite (mismo _id).
+    // En una transacción, para que nunca quede en los dos ni en ninguno.
+    if (tipoAceite && tipoAceite !== aceite.tipo) {
+      const destino = await Aceite.findOne({ tipo: tipoAceite });
+      if (!destino) return res.status(404).json({ msg: "No se encontró el tipo de aceite" });
+
+      await mov.validate();
+      const movido = mov.toObject();
+      let actualizado;
+      await mongoose.connection.transaction(async (session) => {
+        const quitado = await Aceite.updateOne(
+          { _id: aceite._id, "movimientos._id": mov._id },
+          { $pull: { movimientos: { _id: mov._id } } },
+          { session }
+        );
+        if (quitado.modifiedCount !== 1) throw new Error("El movimiento ya no está en el aceite de origen");
+        actualizado = await Aceite.findByIdAndUpdate(
+          destino._id,
+          { $push: { movimientos: movido } },
+          { new: true, session }
+        );
+        if (!actualizado) throw new Error("El aceite de destino ya no existe");
+      });
+      return res.status(200).json({ msg: "Movimiento actualizado", aceite: actualizado });
+    }
 
     await aceite.save();
     res.status(200).json({ msg: "Movimiento actualizado", aceite });
