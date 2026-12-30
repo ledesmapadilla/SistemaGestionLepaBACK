@@ -14,6 +14,15 @@ const MSG_AJUSTE = "En un ajuste las observaciones son obligatorias";
 const ajusteSinObservaciones = (maquina, observaciones) =>
   maquina === "Ajuste" && !(observaciones || "").trim();
 
+// Los litros de un consumo van en positivo; solo un "Ajuste" puede ser negativo
+// (como es una SALIDA, el negativo suma al stock).
+const errorLitros = (maquina, litros) => {
+  const n = Number(litros);
+  if (!Number.isFinite(n) || n === 0) return "Los litros no pueden ser 0";
+  if (n < 0 && maquina !== "Ajuste") return "Solo un ajuste puede tener litros negativos";
+  return null;
+};
+
 export const listarAceites = async (req, res) => {
   try {
     const aceites = await Aceite.find();
@@ -120,6 +129,8 @@ export const registrarConsumo = async (req, res) => {
     const { fecha, litros, maquina, obra, observaciones } = req.body;
     if (esFechaFutura(fecha)) return res.status(400).json({ msg: "La fecha no puede ser futura" });
     if (ajusteSinObservaciones(maquina, observaciones)) return res.status(400).json({ msg: MSG_AJUSTE });
+    const errLitros = errorLitros(maquina, litros);
+    if (errLitros) return res.status(400).json({ msg: errLitros });
 
     const aceite = await Aceite.findById(id);
     if (!aceite) return res.status(404).json({ msg: "Aceite no encontrado" });
@@ -183,6 +194,8 @@ export const editarMovimiento = async (req, res) => {
     if (obra !== undefined) mov.obra = obra;
     if (observaciones !== undefined) mov.observaciones = observaciones;
     if (ajusteSinObservaciones(mov.maquina, mov.observaciones)) return res.status(400).json({ msg: MSG_AJUSTE });
+    const errLitros = mov.tipoMov === "SALIDA" ? errorLitros(mov.maquina, mov.litros) : null;
+    if (errLitros) return res.status(400).json({ msg: errLitros });
 
     await aceite.save();
     res.status(200).json({ msg: "Movimiento actualizado", aceite });
